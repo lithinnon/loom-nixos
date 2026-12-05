@@ -1,0 +1,83 @@
+name: Update hrx-loom
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check PyPI for new hrx-loom release
+        id: pypi
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, re, urllib.request
+
+          with urllib.request.urlopen("https://pypi.org/pypi/hrx-loom/json") as resp:
+              data = json.load(resp)
+
+          latest = data["info"]["version"]
+          wheels = [
+              f for f in data["releases"][latest]
+              if f["packagetype"] == "bdist_wheel" and f["filename"].endswith("x86_64.whl")
+          ]
+          if not wheels:
+              raise SystemExit(f"No x86_64 wheel found for hrx-loom {latest}")
+
+          wheel = next((w for w in wheels if "manylinux" in w["filename"]), wheels[0])
+          sri_hash = "sha256-" + base64.b64encode(bytes.fromhex(wheel["digests"]["sha256"])).decode()
+
+          with open("package.nix", "r") as f:
+              pkg = f.read()
+
+          current_match = re.search(r'version\s*=\s*"([^"]+)"', pkg)
+          current = current_match.group(1) if current_match else ""
+
+          if current == latest:
+              print(f"Already up to date ({latest})")
+              with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+                  out.write("changed=false\n")
+              raise SystemExit(0)
+
+          pkg = re.sub(r'(version\s*=\s*)"[^"]+"', rf'\1"{latest}"', pkg, count=1)
+          pkg = re.sub(r'(url\s*=\s*)"[^"]+"', rf'\1"{wheel["url"]}"', pkg, count=1)
+          pkg = re.sub(r'(hash\s*=\s*)"[^"]+"', rf'\1"{sri_hash}"', pkg, count=1)
+
+          with open("package.nix", "w") as f:
+              f.write(pkg)
+
+          print(f"Updated hrx-loom: {current} -> {latest}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write("changed=true\n")
+              out.write(f"version={latest}\n")
+          PY
+
+      - uses: DeterminateSystems/nix-installer-action@main
+        if: steps.pypi.outputs.changed == 'true'
+
+      - uses: DeterminateSystems/magic-nix-cache-action@main
+        if: steps.pypi.outputs.changed == 'true'
+
+      - name: Verify nix flake check
+        if: steps.pypi.outputs.changed == 'true'
+        run: nix flake check --print-build-logs
+
+      - uses: peter-evans/create-pull-request@v7
+        if: steps.pypi.outputs.changed == 'true'
+        with:
+          commit-message: "hrx-loom: update to ${{ steps.pypi.outputs.version }}"
+          branch: "update/hrx-loom-${{ steps.pypi.outputs.version }}"
+          delete-branch: true
+          title: "hrx-loom: update to ${{ steps.pypi.outputs.version }}"
+          body: |
+            Automated update of `hrx-loom` to `${{ steps.pypi.outputs.version }}` from PyPI.
+
+            Verified with `nix flake check --print-build-logs`.

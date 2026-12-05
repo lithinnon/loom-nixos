@@ -10,7 +10,7 @@ nix shell . -c amdf-info --format=json
 nix shell . -c loom-fetch --list
 ```
 
-## NixOS Integration (`~/lunar-witches`)
+## NixOS Integration
 
 Add to your `flake.nix` inputs:
 
@@ -18,17 +18,17 @@ Add to your `flake.nix` inputs:
 loom-nixos.url = "github:lithinnon/loom-nixos";
 ```
 
-Then import the overlay and module in your NixOS configuration:
+Then import the NixOS module in your configuration (adding `overlays.default` is optional, only needed if you want `pkgs.hrx-loom` available elsewhere):
 
 ```nix
 { inputs, ... }:
 {
   imports = [ inputs.loom-nixos.nixosModules.default ];
-  nixpkgs.overlays = [ inputs.loom-nixos.overlays.default ];
+  # nixpkgs.overlays = [ inputs.loom-nixos.overlays.default ];
 
   services.loom = {
     enable = true;
-    users = [ "nnon" ];
+    users = [ "alice" ];
     enableXdnaUdev = true; # for /dev/accel/accel* (XDNA 2 NPU)
 
     # Optional background loom-serve daemon:

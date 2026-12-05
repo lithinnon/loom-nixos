@@ -12,7 +12,12 @@ in
   options.services.loom = {
     enable = lib.mkEnableOption "AMD Loom CLI tools, hardware permissions, and optional loom-serve daemon";
 
-    package = lib.mkPackageOption pkgs "hrx-loom" { };
+    package = lib.mkOption {
+      type = lib.types.package;
+      default = pkgs.hrx-loom or (pkgs.python3Packages.callPackage ./package.nix { });
+      defaultText = lib.literalExpression "pkgs.hrx-loom";
+      description = "The hrx-loom package to use.";
+    };
 
     users = lib.mkOption {
       type = lib.types.listOf lib.types.str;

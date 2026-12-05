@@ -27,5 +27,36 @@
       devShells.${system}.default = pkgs.mkShell {
         packages = [ hrx-loom ];
       };
+
+      checks.${system} = {
+        package = hrx-loom;
+        nixos-module =
+          let
+            eval = nixpkgs.lib.nixosSystem {
+              inherit system;
+              modules = [
+                self.nixosModules.default
+                {
+                  boot.loader.grub.enable = false;
+                  fileSystems."/" = {
+                    device = "nodev";
+                    fsType = "tmpfs";
+                  };
+                  system.stateVersion = "26.11";
+                  services.loom = {
+                    enable = true;
+                    users = [ "alice" ];
+                    enableXdnaUdev = true;
+                    serve.enable = true;
+                  };
+                }
+              ];
+            };
+          in
+          pkgs.writeText "loom-nixos-module-eval" ''
+            exec=${eval.config.systemd.services.loom-serve.serviceConfig.ExecStart}
+            udev=${eval.config.services.udev.extraRules}
+          '';
+      };
     };
 }
